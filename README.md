@@ -61,3 +61,7 @@ Arduino Nano 33 BLE에서 MNIST INT8 CNN 한 장 추론 시간을 **235.1 ms →
 ## 라이선스
 
 원본 [tensorflow/tflite-micro-arduino-examples](https://github.com/tensorflow/tflite-micro-arduino-examples)는 Apache License 2.0이며, 이 저장소도 같은 라이선스를 따릅니다 ([LICENSE](LICENSE)).
+
+## 피드백
+
+보시고 의견이 있으면 [피드백 남기기](https://github.com/pangjae1207/tflm-cnn-inference-optimization/issues/new?template=feedback.yml)로 편하게 남겨 주세요. 좋았던 점, 아쉬운 점, 질문 모두 환영합니다.
