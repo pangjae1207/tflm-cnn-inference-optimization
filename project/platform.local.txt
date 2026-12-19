@@ -1,0 +1,2 @@
+compiler.c.extra_flags=-O3 -funroll-loops
+compiler.cpp.extra_flags=-O3 -funroll-loops

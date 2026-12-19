@@ -26,6 +26,7 @@
  *
  * Target Processor:  Cortex-M processors
  * -------------------------------------------------------------------- */
+
 #include "third_party/cmsis_nn/Include/arm_nn_types.h"
 #include "third_party/cmsis_nn/Include/arm_nnsupportfunctions.h"
 /**

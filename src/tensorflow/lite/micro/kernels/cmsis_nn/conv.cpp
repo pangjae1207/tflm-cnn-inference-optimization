@@ -12,7 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-
+#pragma GCC optimize("O3,unroll-loops")
 #include "tensorflow/lite/micro/kernels/conv.h"
 
 #include "third_party/cmsis_nn/Include/arm_nn_types.h"

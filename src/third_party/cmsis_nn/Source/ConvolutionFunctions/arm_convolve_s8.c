@@ -16,113 +16,103 @@
  * limitations under the License.
  */
 
-/* ----------------------------------------------------------------------
- * Project:      CMSIS NN Library
- * Title:        arm_convolve_s8.c
- * Description:  s8 version of convolution using symmetric quantization.
- *
- * $Date:        19 April 2022
- * $Revision:    V.3.0.0
- *
- * Target Processor:  Cortex-M cores
- *
- * -------------------------------------------------------------------- */
+ /* ----------------------------------------------------------------------
+  * Project:      CMSIS NN Library
+  * Title:        arm_convolve_s8.c
+  * Description:  s8 version of convolution using symmetric quantization.
+  *
+  * $Date:        19 April 2022
+  * $Revision:    V.3.0.0
+  *
+  * Target Processor:  Cortex-M cores
+  *
+  * -------------------------------------------------------------------- */
 
 #include "third_party/cmsis_nn/Include/arm_nnfunctions.h"
 #include "third_party/cmsis_nn/Include/arm_nnsupportfunctions.h"
 
-/* â”€â”€ í•¨ìˆ˜ ìˆ˜ì¤€ profiling (DWT cycle counter) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
- * DWT_CYCCNT: Cortex-M4F í•˜ë“œì›¨ì–´ ì‚¬ì´í´ ì¹´ìš´í„° (64MHz = 1cycle=15.625ns)
- * ìŠ¤ì¼€ì¹˜ setup()ì—ì„œ ë°˜ë“œì‹œ DWT ì´ˆê¸°í™” í•„ìš”:
- *   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
- *   DWT->CYCCNT = 0;
- *   DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;
- * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ¦¡¦¡ ÇÔ¼ö ¼öÁØ profiling (DWT cycle counter) ¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡¦¡
+   * DWT_CYCCNT: Cortex-M4F ÇÏµå¿ş¾î »çÀÌÅ¬ Ä«¿îÅÍ (64MHz = 1cycle=15.625ns)
+   * ½ºÄÉÄ¡ setup()¿¡¼­ ¹İµå½Ã DWT ÃÊ±âÈ­ ÇÊ¿ä:
+   *   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+   *   DWT->CYCCNT = 0;
+   *   DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk; */
 #define PROF_CYCCNT (*(volatile uint32_t*)0xE0001004)
-volatile uint32_t g_mat_mult_cycles = 0;   /* mat_mult ëˆ„ì  ì‚¬ì´í´ */
-volatile uint32_t g_mat_mult_calls  = 0;   /* mat_mult í˜¸ì¶œ íšŸìˆ˜   */
-volatile uint32_t g_imcol_cycles    = 0;   /* im2col ëˆ„ì  ì‚¬ì´í´   */
-volatile uint32_t g_conv_total_cycles = 0; /* arm_convolve_s8 ì „ì²´ */
-volatile uint32_t g_skip_count = 0;        /* zero-patch skip íšŸìˆ˜ */
-volatile uint32_t g_total_patches = 0;     /* ì „ì²´ íŒ¨ì¹˜ ìˆ˜ */
+volatile uint32_t g_mat_mult_cycles = 0;   /* mat_mult ´©Àû »çÀÌÅ¬ */
+volatile uint32_t g_mat_mult_calls = 0;   /* mat_mult È£Ãâ È½¼ö   */
+volatile uint32_t g_imcol_cycles = 0;   /* im2col ´©Àû »çÀÌÅ¬   */
+volatile uint32_t g_conv_total_cycles = 0; /* arm_convolve_s8 ÀüÃ¼ */
+volatile uint32_t g_skip_count = 0;        /* zero-patch skip È½¼ö */
+volatile uint32_t g_total_patches = 0;     /* ÀüÃ¼ ÆĞÄ¡ ¼ö */
 
-/* â”€â”€ ê³„ì¸¡ on/off â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
- * PROFILE 1 = ì¸¡ì • ë¹Œë“œ: DWT ì‚¬ì´í´Â·íŒ¨ì¹˜ ì¹´ìš´í„° ìˆ˜ì§‘(per-layer/skip% ë³´ê³ ìš©)
- * PROFILE 0 = ë°°í¬ ë¹Œë“œ: ëª¨ë“  DWT ì½ê¸°Â·volatile ì¹´ìš´í„° ì œê±° â†’ ì‹¤ì œ ì¶”ë¡ ì‹œê°„
- * ì „ì—­ ë³€ìˆ˜ ì •ì˜ëŠ” ê·¸ëŒ€ë¡œ ë‘ì–´(.ino extern ë§í¬ ìœ ì§€) ê°’ë§Œ 0ìœ¼ë¡œ ë‚¨ìŒ.
- * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ¦¡¦¡ °èÃø on/off 
+ * PROFILE 1 = ÃøÁ¤ ºôµå: DWT »çÀÌÅ¬¡¤ÆĞÄ¡ Ä«¿îÅÍ ¼öÁı
+ * PROFILE 0 = ¹èÆ÷ ºôµå: ¸ğµç DWT ÀĞ±â¡¤volatile Ä«¿îÅÍ Á¦°Å ¡æ ½ÇÁ¦ Ãß·Ğ½Ã°£
+*/
 #define PROFILE 1
 #if PROFILE
-  #define PROF_DECL(v)     uint32_t v = PROF_CYCCNT
-  #define PROF_ADD(acc, v) (acc) += (PROF_CYCCNT - (v))
-  #define PROF_INC(c)      ((c)++)
+#define PROF_DECL(v)     uint32_t v = PROF_CYCCNT
+#define PROF_ADD(acc, v) (acc) += (PROF_CYCCNT - (v))
+#define PROF_INC(c)      ((c)++)
 #else
-  #define PROF_DECL(v)     ((void)0)
-  #define PROF_ADD(acc, v) ((void)0)
-  #define PROF_INC(c)      ((void)0)
+#define PROF_DECL(v)     ((void)0)
+#define PROF_ADD(acc, v) ((void)0)
+#define PROF_INC(c)      ((void)0)
 #endif
 
-/* â”€â”€ [ì‹¤í—˜] í•„í„° ê°€ì¤‘ì¹˜ flashâ†’SRAM ë³µì‚¬ â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
- * mat_multê°€ ë§¤ í˜¸ì¶œë§ˆë‹¤ í•„í„° ì „ì²´ë¥¼ flashì—ì„œ ì¬ë…ì¶œí•˜ëŠ”ë°,
- * nRF52840ì€ ë°ì´í„° ì½ê¸°ê°€ instruction-cacheë¥¼ ì•ˆ íƒ€ê³  flash
- * wait-stateë¥¼ ë¬¸ë‹¤. í•„í„°ë¥¼ SRAM(0-wait)ìœ¼ë¡œ í•œ ë²ˆ ë³µì‚¬í•´
- * conv ì‹œê°„ì´ ì¤„ë©´ flash ëŒ€ì—­í­ì´ ë³‘ëª©ì„ì„ í™•ì¸í•  ìˆ˜ ìˆë‹¤.
- *
- * ë²„í¼ í¬ê¸°ëŠ” op4(32ch in Ã— 3Ã—3 Ã— 64ch out = 18,432B)ê¹Œì§€ ì»¤ë²„.
- * í•„í„°ê°€ ë²„í¼ë³´ë‹¤ í¬ë©´(op5=73KB) ë³µì‚¬ ì—†ì´ flash ê·¸ëŒ€ë¡œ ì‚¬ìš©.
- * ì¸¡ì • ëë‚˜ë©´ USE_SRAM_FILTER 0ìœ¼ë¡œ ë„ë©´ ì›ë³µ.
- * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ /* ¦¡ ÇÊÅÍ °¡ÁßÄ¡ flash¡æSRAM º¹»ç ¦¡
+  * ¹öÆÛ Å©±â´Â op4(32ch in ¡¿ 3¡¿3 ¡¿ 64ch out = 18,432B)±îÁö Ä¿¹ö.
+  * ÇÊÅÍ°¡ ¹öÆÛº¸´Ù Å©¸é(op5=73KB) º¹»ç ¾øÀÌ flash ±×´ë·Î »ç¿ë.*/
 #define USE_SRAM_FILTER 1
 #define SRAM_FILTER_MAX_BYTES (64 * 3 * 3 * 128 * 2)  /* op5 q15 packing = 147,456 byte */
 #if USE_SRAM_FILTER
 static q7_t g_filter_sram[SRAM_FILTER_MAX_BYTES] __attribute__((aligned(4)));
-volatile uint32_t g_filter_sram_hits = 0;   /* SRAM ë³µì‚¬ê°€ ì ìš©ëœ conv í˜¸ì¶œ ìˆ˜ */
+volatile uint32_t g_filter_sram_hits = 0;   /* SRAM º¹»ç°¡ Àû¿ëµÈ conv È£Ãâ ¼ö */
 #endif
 
-/* â”€â”€ [ì‹¤í—˜] weight packing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
- * í•„í„°ë¥¼ q15(16ë¹„íŠ¸)ë¡œ ë¯¸ë¦¬ í¼ì³ ì €ì¥ â†’ mat_mult inner loopì˜
- * read_and_pad(__SXTB16/__PKH) í’€ê¸° ê³¼ì •ì„ í†µì§¸ë¡œ ì œê±°.
- * g_filter_sram(73,728B)ì„ q15 ë²„í¼ë¡œ ì¬ì‚¬ìš©(op4 = 36,864Bê¹Œì§€)
- * â†’ RAM ì¶”ê°€ ì—†ìŒ. q15ë¼ 2ë°° í¬ê¸°ì—¬ì„œ op5(147KB)ëŠ” ì•ˆ ë“¤ì–´ê°€
- *   int8 SRAM ê²½ë¡œë¡œ ìë™ fallback.
- * ì¸¡ì • ëë‚˜ë©´ USE_PACKED_WEIGHT 0ìœ¼ë¡œ ë„ë©´ ì›ë³µ.
- * â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ¦¡¦¡ [½ÇÇè] weight packing ¦¡¦¡¦¡
+ * ÇÊÅÍ¸¦ q15(16ºñÆ®)·Î ¹Ì¸® ÆîÃÄ ÀúÀå ¡æ mat_mult inner loopÀÇ
+ * read_and_pad(__SXTB16/__PKH) Ç®±â °úÁ¤À» ÅëÂ°·Î Á¦°Å.
+ * g_filter_sram(73,728B)À» q15 ¹öÆÛ·Î Àç»ç¿ë(op4 = 36,864B±îÁö)
+ * ¡æ RAM Ãß°¡ ¾øÀ½. q15¶ó 2¹è Å©±â¿©¼­ op5(147KB)´Â ¾È µé¾î°¡
+ *   int8 SRAM °æ·Î·Î ÀÚµ¿ fallback.
+ * ÃøÁ¤ ³¡³ª¸é USE_PACKED_WEIGHT 0À¸·Î ²ô¸é ¿øº¹. */
 #define USE_PACKED_WEIGHT 1
-volatile uint32_t g_packed_hits = 0;   /* packing ì ìš©ëœ conv í˜¸ì¶œ ìˆ˜ */
-/* íŒ¨í‚¹ ì»¤ë„ (arm_nn_mat_mult_kernel_s8_s16.cì— ì •ì˜) */
-q7_t *arm_nn_mat_mult_kernel_s16_packed(const q15_t *input_a, const q15_t *input_b,
-    const uint16_t output_ch, const int32_t *out_shift, const int32_t *out_mult,
+volatile uint32_t g_packed_hits = 0;   /* packing Àû¿ëµÈ conv È£Ãâ ¼ö */
+/* ÆĞÅ· Ä¿³Î (arm_nn_mat_mult_kernel_s8_s16.c¿¡ Á¤ÀÇ) */
+q7_t* arm_nn_mat_mult_kernel_s16_packed(const q15_t* input_a, const q15_t* input_b,
+    const uint16_t output_ch, const int32_t* out_shift, const int32_t* out_mult,
     const int32_t out_offset, const int16_t activation_min, const int16_t activation_max,
-    const uint16_t num_col_a, const int32_t *const output_bias, q7_t *out_0);
+    const uint16_t num_col_a, const int32_t* const output_bias, q7_t* out_0);
 
 /**
  *  @ingroup Public
  */
 
-/**
- * @addtogroup NNConv
- * @{
- */
+ /**
+  * @addtogroup NNConv
+  * @{
+  */
 
-/*
- * Basic s8 convolution function.
- *
- * Refer header file for details. Optimal use case for the DSP/MVE implementation is when input and output channels
- * are multiples of 4 or atleast greater than 4.
- *
- */
+  /*
+   * Basic s8 convolution function.
+   *
+   * Refer header file for details. Optimal use case for the DSP/MVE implementation is when input and output channels
+   * are multiples of 4 or atleast greater than 4.
+   *
+   */
 
-arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
-                                    const cmsis_nn_conv_params *conv_params,
-                                    const cmsis_nn_per_channel_quant_params *quant_params,
-                                    const cmsis_nn_dims *input_dims,
-                                    const q7_t *input_data,
-                                    const cmsis_nn_dims *filter_dims,
-                                    const q7_t *filter_data,
-                                    const cmsis_nn_dims *bias_dims,
-                                    const int32_t *bias_data,
-                                    const cmsis_nn_dims *output_dims,
-                                    q7_t *output_data)
+arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context* ctx,
+    const cmsis_nn_conv_params* conv_params,
+    const cmsis_nn_per_channel_quant_params* quant_params,
+    const cmsis_nn_dims* input_dims,
+    const q7_t* input_data,
+    const cmsis_nn_dims* filter_dims,
+    const q7_t* filter_data,
+    const cmsis_nn_dims* bias_dims,
+    const int32_t* bias_data,
+    const cmsis_nn_dims* output_dims,
+    q7_t* output_data)
 {
     (void)bias_dims;
 
@@ -130,7 +120,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
     {
         return ARM_CMSIS_NN_ARG_ERROR;
     }
-    q15_t *buffer_a = (q15_t *)ctx->buf;
+    q15_t* buffer_a = (q15_t*)ctx->buf;
 
     const int32_t input_batches = input_dims->n;
     const uint16_t input_x = input_dims->w;
@@ -151,18 +141,18 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
     const int32_t out_offset = conv_params->output_offset;
     const int32_t out_activation_min = conv_params->activation.min;
     const int32_t out_activation_max = conv_params->activation.max;
-    int32_t *output_mult = quant_params->multiplier;
-    int32_t *output_shift = quant_params->shift;
+    int32_t* output_mult = quant_params->multiplier;
+    int32_t* output_shift = quant_params->shift;
 
-    PROF_DECL(_conv_t0); /* arm_convolve_s8 ì „ì²´ ì‹œì‘ */
+    PROF_DECL(_conv_t0); /* arm_convolve_s8 ÀüÃ¼ ½ÃÀÛ */
 
     int i_batch;
     for (i_batch = 0; i_batch < input_batches; i_batch++)
     {
 #if defined(ARM_MATH_MVEI)
         /* Generate upto four columns from the input tensor a GEMM computation */
-        q7_t *im2col_buf = (q7_t *)buffer_a;
-        q7_t *out = output_data;
+        q7_t* im2col_buf = (q7_t*)buffer_a;
+        q7_t* out = output_data;
         int32_t buffer_fill_cnt = 0;
         int32_t padded = 0;
         const int32_t num_elem = kernel_x * kernel_y * input_ch;
@@ -204,35 +194,35 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
                 {
                     buffer_fill_cnt = 0;
                     out = arm_nn_mat_mul_core_4x_s8(num_elem,
-                                                    num_elem,
-                                                    (q7_t *)buffer_a,
-                                                    filter_data,
-                                                    output_ch,
-                                                    conv_params,
-                                                    quant_params,
-                                                    bias_data,
-                                                    out);
-                    im2col_buf = (q7_t *)buffer_a;
+                        num_elem,
+                        (q7_t*)buffer_a,
+                        filter_data,
+                        output_ch,
+                        conv_params,
+                        quant_params,
+                        bias_data,
+                        out);
+                    im2col_buf = (q7_t*)buffer_a;
                 }
                 else if (buffer_fill_cnt == 4 && (padded != 0))
                 {
                     buffer_fill_cnt = 0;
                     out = arm_nn_mat_mult_s8(filter_data,
-                                             (q7_t *)buffer_a,
-                                             output_ch,
-                                             4,
-                                             output_shift,
-                                             output_mult,
-                                             out_offset,
-                                             input_offset,
-                                             0,
-                                             out_activation_min,
-                                             out_activation_max,
-                                             num_elem,
-                                             bias_data,
-                                             out);
+                        (q7_t*)buffer_a,
+                        output_ch,
+                        4,
+                        output_shift,
+                        output_mult,
+                        out_offset,
+                        input_offset,
+                        0,
+                        out_activation_min,
+                        out_activation_max,
+                        num_elem,
+                        bias_data,
+                        out);
 
-                    im2col_buf = (q7_t *)buffer_a;
+                    im2col_buf = (q7_t*)buffer_a;
                     padded = 0;
                 }
             }
@@ -241,19 +231,19 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
         if (buffer_fill_cnt != 0)
         {
             out = arm_nn_mat_mult_s8(filter_data,
-                                     (q7_t *)buffer_a,
-                                     output_ch,
-                                     buffer_fill_cnt,
-                                     output_shift,
-                                     output_mult,
-                                     out_offset,
-                                     input_offset,
-                                     0,
-                                     out_activation_min,
-                                     out_activation_max,
-                                     num_elem,
-                                     bias_data,
-                                     out);
+                (q7_t*)buffer_a,
+                output_ch,
+                buffer_fill_cnt,
+                output_shift,
+                output_mult,
+                out_offset,
+                input_offset,
+                0,
+                out_activation_min,
+                out_activation_max,
+                num_elem,
+                bias_data,
+                out);
         }
 #else // #if defined(ARM_MATH_MVEI)
         const uint16_t dilation_x = conv_params->dilation.w;
@@ -262,24 +252,24 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
         int32_t i_out_y, i_out_x, i_ker_y, i_ker_x;
 
         /* Generate two columns from the input tensor a GEMM computation */
-        q15_t *two_column_buf = buffer_a;
-        q7_t *out = output_data;
+        q15_t* two_column_buf = buffer_a;
+        q7_t* out = output_data;
 
         /* Zero-patch skip setup */
         const q7_t zero_val = (q7_t)(-input_offset);
         const int32_t col_size = input_ch * kernel_y * kernel_x;
 
-        /* [ì‹¤í—˜] í•„í„° ë°°ì¹˜: packing(q15) ìš°ì„  â†’ int8 SRAM â†’ flash */
-        const q7_t  *filter_src = filter_data;   /* int8 ê²½ë¡œ (SRAM ë˜ëŠ” flash) */
-        const q15_t *filter_q15 = 0;             /* packing ê²½ë¡œ */
+        /* [½ÇÇè] ÇÊÅÍ ¹èÄ¡: packing(q15) ¿ì¼± ¡æ int8 SRAM ¡æ flash */
+        const q7_t* filter_src = filter_data;   /* int8 °æ·Î (SRAM ¶Ç´Â flash) */
+        const q15_t* filter_q15 = 0;             /* packing °æ·Î */
         int use_packed = 0;
         const int32_t filter_elems = output_ch * col_size;
 #if USE_PACKED_WEIGHT
         if ((int32_t)(filter_elems * (int)sizeof(q15_t)) <= (int32_t)sizeof(g_filter_sram))
         {
-            q15_t *dst = (q15_t *)g_filter_sram;
+            q15_t* dst = (q15_t*)g_filter_sram;
             for (int _i = 0; _i < filter_elems; _i++)
-                dst[_i] = (q15_t)filter_data[_i];   /* int8 â†’ q15 ë¶€í˜¸í™•ì¥ (weight zp=0) */
+                dst[_i] = (q15_t)filter_data[_i];   /* int8 ¡æ q15 ºÎÈ£È®Àå (weight zp=0) */
             filter_q15 = dst;
             use_packed = 1;
             g_packed_hits++;
@@ -287,14 +277,14 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
         else
 #endif
 #if USE_SRAM_FILTER
-        if (filter_elems <= (int32_t)sizeof(g_filter_sram))
-        {
-            memcpy(g_filter_sram, filter_data, filter_elems);
-            filter_src = g_filter_sram;
-            g_filter_sram_hits++;
-        }
+            if (filter_elems <= (int32_t)sizeof(g_filter_sram))
+            {
+                memcpy(g_filter_sram, filter_data, filter_elems);
+                filter_src = g_filter_sram;
+                g_filter_sram_hits++;
+            }
 #endif
-        { /* else: flash ì›ë³¸ ì‚¬ìš© */ }
+        { /* else: flash ¿øº» »ç¿ë */ }
 
         /* Precompute bias-only output (result when all inputs = zero_val) */
         q7_t zero_patch_out[512];
@@ -328,7 +318,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
                         const int32_t k_x = base_idx_x + dilation_x * i_ker_x;
                         if (k_y < 0 || k_y >= input_y || k_x < 0 || k_x >= input_x)
                             continue;
-                        const q7_t *px = input_data + (k_y * input_x + k_x) * input_ch;
+                        const q7_t* px = input_data + (k_y * input_x + k_x) * input_ch;
                         for (int c = 0; c < input_ch; c++)
                         {
                             if (px[c] != zero_val) { patch_zero = false; break; }
@@ -369,7 +359,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
                     goto skip_advance;
                 }
                 two_column_buf += col_size;
-                skip_advance:;
+            skip_advance:;
 
                 /* Computation is fired for every 2 columns */
                 if (two_column_buf == buffer_a + 2 * col_size)
@@ -386,28 +376,28 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
                         PROF_DECL(_mm_t0);
                         if (use_packed)
                             out = arm_nn_mat_mult_kernel_s16_packed(filter_q15,
-                                                            buffer_a,
-                                                            output_ch,
-                                                            output_shift,
-                                                            output_mult,
-                                                            out_offset,
-                                                            out_activation_min,
-                                                            out_activation_max,
-                                                            col_size,
-                                                            bias_data,
-                                                            out);
+                                buffer_a,
+                                output_ch,
+                                output_shift,
+                                output_mult,
+                                out_offset,
+                                out_activation_min,
+                                out_activation_max,
+                                col_size,
+                                bias_data,
+                                out);
                         else
                             out = arm_nn_mat_mult_kernel_s8_s16(filter_src,
-                                                            buffer_a,
-                                                            output_ch,
-                                                            output_shift,
-                                                            output_mult,
-                                                            out_offset,
-                                                            out_activation_min,
-                                                            out_activation_max,
-                                                            col_size,
-                                                            bias_data,
-                                                            out);
+                                buffer_a,
+                                output_ch,
+                                output_shift,
+                                output_mult,
+                                out_offset,
+                                out_activation_min,
+                                out_activation_max,
+                                col_size,
+                                bias_data,
+                                out);
                         PROF_ADD(g_mat_mult_cycles, _mm_t0);
                         PROF_INC(g_mat_mult_calls);
                     }
@@ -420,7 +410,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
         /* left-over because odd number of output pixels */
         if (two_column_buf != buffer_a)
         {
-            const q7_t *ker_a = filter_src;
+            const q7_t* ker_a = filter_src;
             int i;
 
             for (i = 0; i < output_ch; i++)
@@ -433,7 +423,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
                 }
 
                 /* Point to the beginning of the im2col buffer where the input is available as a rearranged column */
-                const q15_t *ip_as_col = buffer_a;
+                const q15_t* ip_as_col = buffer_a;
 
                 /* 4 multiply and accumulates are done in one loop. */
 #if defined(ARM_MATH_DSP)
@@ -485,7 +475,7 @@ arm_cmsis_nn_status arm_convolve_s8(const cmsis_nn_context *ctx,
     return ARM_CMSIS_NN_SUCCESS;
 }
 
-int32_t arm_convolve_s8_get_buffer_size(const cmsis_nn_dims *input_dims, const cmsis_nn_dims *filter_dims)
+int32_t arm_convolve_s8_get_buffer_size(const cmsis_nn_dims* input_dims, const cmsis_nn_dims* filter_dims)
 {
 #if defined(ARM_MATH_MVEI)
     int32_t col_length = input_dims->c * filter_dims->w * filter_dims->h;

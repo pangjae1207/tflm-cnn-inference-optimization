@@ -13,6 +13,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
+////
+#include <stdint.h>
+#define DWT_CYCCNT (*(volatile uint32_t*)0xE0001004)
+extern "C" {
+    volatile uint32_t g_fc_cycles = 0;
+    volatile uint32_t g_fc_calls = 0;
+}
+#pragma GCC optimize("O3,unroll-loops")
 #include "tensorflow/lite/micro/kernels/fully_connected.h"
 
 #include "third_party/cmsis_nn/Include/arm_nnfunctions.h"
@@ -194,6 +202,9 @@ TfLiteStatus EvalQuantizedInt8(TfLiteContext* context, TfLiteNode* node,
                                const TfLiteEvalTensor* filter,
                                const TfLiteEvalTensor* bias,
                                TfLiteEvalTensor* output) {
+  ////
+  uint32_t _fc_t0 = DWT_CYCCNT;
+
   const RuntimeShape output_shape = tflite::micro::GetTensorShape(output);
   const int output_dim_count = output_shape.DimensionsCount();
   TFLITE_DCHECK_GE(output_dim_count, 2);
@@ -261,6 +272,10 @@ TfLiteStatus EvalQuantizedInt8(TfLiteContext* context, TfLiteNode* node,
             &output_dims, tflite::micro::GetTensorData<int8_t>(output)),
         ARM_CMSIS_NN_SUCCESS);
   }
+  ////
+  g_fc_cycles += (DWT_CYCCNT - _fc_t0);
+  g_fc_calls++;
+
   return kTfLiteOk;
 }
 

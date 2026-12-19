@@ -12,6 +12,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
+#pragma GCC optimize("O3,unroll-loops")
+#include <stdint.h>
+#define DWT_CYCCNT (*(volatile uint32_t*)0xE0001004)
+extern "C" {
+    volatile uint32_t g_quant_cycles = 0;
+    volatile uint32_t g_quant_calls = 0;
+}
 
 #include <limits>
 
@@ -90,6 +97,9 @@ TfLiteStatus PrepareQuantizeReference(TfLiteContext* context,
 }
 
 TfLiteStatus EvalQuantizeReference(TfLiteContext* context, TfLiteNode* node) {
+  ////
+  uint32_t _quant_t0 = DWT_CYCCNT; 
+
   TFLITE_DCHECK(node->user_data != nullptr);
   auto* data = static_cast<OpDataQuantizeReference*>(node->user_data);
 
@@ -232,7 +242,9 @@ TfLiteStatus EvalQuantizeReference(TfLiteContext* context, TfLiteNode* node) {
                 TfLiteTypeGetName(output->type));
     return kTfLiteError;
   }
-
+  ////
+  g_quant_cycles += (DWT_CYCCNT - _quant_t0);   // ← 여기 추가
+  g_quant_calls++;
   return kTfLiteOk;
 }
 

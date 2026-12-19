@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2010-2021 Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: Apache-2.0
@@ -16,52 +16,52 @@
  * limitations under the License.
  */
 
-/* ----------------------------------------------------------------------
- * Project:      CMSIS NN Library
- * Title:        arm_nn_mat_mult_kernel_s8_s16.c
- * Description:  Matrix-multiplication function for convolution
- *
- * $Date:        14. December 2021
- * $Revision:    V.1.1.0
- *
- * Target Processor:  Cortex-M cores
- * -------------------------------------------------------------------- */
+ /* ----------------------------------------------------------------------
+  * Project:      CMSIS NN Library
+  * Title:        arm_nn_mat_mult_kernel_s8_s16.c
+  * Description:  Matrix-multiplication function for convolution
+  *
+  * $Date:        14. December 2021
+  * $Revision:    V.1.1.0
+  *
+  * Target Processor:  Cortex-M cores
+  * -------------------------------------------------------------------- */
 
 #include "third_party/cmsis_nn/Include/arm_nnfunctions.h"
 #include "third_party/cmsis_nn/Include/arm_nnsupportfunctions.h"
 
-/*
- * Matrix-multiplication function for convolution with per-channel requantization.
- *
- * Refer header file for details.
- *
- */
+  /*
+   * Matrix-multiplication function for convolution with per-channel requantization.
+   *
+   * Refer header file for details.
+   *
+   */
 
-q7_t *arm_nn_mat_mult_kernel_s8_s16(const q7_t *input_a,
-                                    const q15_t *input_b,
-                                    const uint16_t output_ch,
-                                    const int32_t *out_shift,
-                                    const int32_t *out_mult,
-                                    const int32_t out_offset,
-                                    const int16_t activation_min,
-                                    const int16_t activation_max,
-                                    const uint16_t num_col_a,
-                                    const int32_t *const output_bias,
-                                    q7_t *out_0)
+q7_t* arm_nn_mat_mult_kernel_s8_s16(const q7_t* input_a,
+    const q15_t* input_b,
+    const uint16_t output_ch,
+    const int32_t* out_shift,
+    const int32_t* out_mult,
+    const int32_t out_offset,
+    const int16_t activation_min,
+    const int16_t activation_max,
+    const uint16_t num_col_a,
+    const int32_t* const output_bias,
+    q7_t* out_0)
 {
 #if !defined(ARM_MATH_MVEI)
-    q7_t *out_1 = out_0 + output_ch;
-    const int32_t *bias = output_bias;
+    q7_t* out_1 = out_0 + output_ch;
+    const int32_t* bias = output_bias;
 
     uint16_t row_count = output_ch / 2;
-    const q7_t *ip_a0 = input_a;
+    const q7_t* ip_a0 = input_a;
 
     while (row_count)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
 
-        const q7_t *ip_a1 = ip_a0 + num_col_a;
+        const q7_t* ip_a1 = ip_a0 + num_col_a;
 
         q31_t ch_0_out_0 = 0;
         q31_t ch_0_out_1 = 0;
@@ -156,8 +156,8 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16(const q7_t *input_a,
 
     if (output_ch & 0x1)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
 
         q31_t ch_0_out_0 = 0;
         q31_t ch_0_out_1 = 0;
@@ -244,29 +244,29 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16(const q7_t *input_a,
  * Inner loop reads filter via read_q15x2 directly → removes per-call
  * read_and_pad (__SXTB16/__PKH) unpacking. input_b (im2col) unchanged.
  */
-q7_t *arm_nn_mat_mult_kernel_s16_packed(const q15_t *input_a,
-                                        const q15_t *input_b,
-                                        const uint16_t output_ch,
-                                        const int32_t *out_shift,
-                                        const int32_t *out_mult,
-                                        const int32_t out_offset,
-                                        const int16_t activation_min,
-                                        const int16_t activation_max,
-                                        const uint16_t num_col_a,
-                                        const int32_t *const output_bias,
-                                        q7_t *out_0)
+q7_t* arm_nn_mat_mult_kernel_s16_packed(const q15_t* input_a,
+    const q15_t* input_b,
+    const uint16_t output_ch,
+    const int32_t* out_shift,
+    const int32_t* out_mult,
+    const int32_t out_offset,
+    const int16_t activation_min,
+    const int16_t activation_max,
+    const uint16_t num_col_a,
+    const int32_t* const output_bias,
+    q7_t* out_0)
 {
 #if !defined(ARM_MATH_MVEI)
-    q7_t *out_1 = out_0 + output_ch;
-    const int32_t *bias = output_bias;
+    q7_t* out_1 = out_0 + output_ch;
+    const int32_t* bias = output_bias;
     uint16_t row_count = output_ch / 2;
-    const q15_t *ip_a0 = input_a;
+    const q15_t* ip_a0 = input_a;
 
     while (row_count)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
-        const q15_t *ip_a1 = ip_a0 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_a1 = ip_a0 + num_col_a;
 
         q31_t ch_0_out_0 = 0, ch_0_out_1 = 0, ch_1_out_0 = 0, ch_1_out_1 = 0;
         if (bias)
@@ -352,8 +352,8 @@ q7_t *arm_nn_mat_mult_kernel_s16_packed(const q15_t *input_a,
 
     if (output_ch & 0x1)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
         q31_t ch_0_out_0 = 0, ch_0_out_1 = 0;
         if (bias) { ch_0_out_0 = *bias; ch_0_out_1 = *bias++; }
 
@@ -416,27 +416,27 @@ q7_t *arm_nn_mat_mult_kernel_s16_packed(const q15_t *input_a,
  * 1-column variant: processes 1 output position per call.
  * Used when one column in a 2-col pair is all-zero (zero-skip mixed case).
  */
-q7_t *arm_nn_mat_mult_kernel_s8_s16_1col(const q7_t *input_a,
-                                          const q15_t *input_b,
-                                          const uint16_t output_ch,
-                                          const int32_t *out_shift,
-                                          const int32_t *out_mult,
-                                          const int32_t out_offset,
-                                          const int16_t activation_min,
-                                          const int16_t activation_max,
-                                          const uint16_t num_col_a,
-                                          const int32_t *const output_bias,
-                                          q7_t *out_0)
+q7_t* arm_nn_mat_mult_kernel_s8_s16_1col(const q7_t* input_a,
+    const q15_t* input_b,
+    const uint16_t output_ch,
+    const int32_t* out_shift,
+    const int32_t* out_mult,
+    const int32_t out_offset,
+    const int16_t activation_min,
+    const int16_t activation_max,
+    const uint16_t num_col_a,
+    const int32_t* const output_bias,
+    q7_t* out_0)
 {
 #if !defined(ARM_MATH_MVEI)
-    const int32_t *bias = output_bias;
+    const int32_t* bias = output_bias;
     uint16_t row_count = output_ch / 2;
-    const q7_t *ip_a0 = input_a;
+    const q7_t* ip_a0 = input_a;
 
     while (row_count)
     {
-        const q15_t *ip_b0 = input_b;
-        const q7_t  *ip_a1 = ip_a0 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q7_t* ip_a1 = ip_a0 + num_col_a;
 
         q31_t ch_0_out_0 = 0;
         q31_t ch_1_out_0 = 0;
@@ -500,7 +500,7 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16_1col(const q7_t *input_a,
 
     if (output_ch & 0x1)
     {
-        const q15_t *ip_b0 = input_b;
+        const q15_t* ip_b0 = input_b;
         q31_t ch_0_out_0 = 0;
         if (bias) { ch_0_out_0 = *bias++; }
 
@@ -546,35 +546,35 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16_1col(const q7_t *input_a,
 // 4-col kernel removed (register spilling on Cortex-M4)
 
 #if 0
-q7_t *arm_nn_mat_mult_kernel_s8_s16_4col(const q7_t *input_a,
-                                          const q15_t *input_b,
-                                          const uint16_t output_ch,
-                                          const int32_t *out_shift,
-                                          const int32_t *out_mult,
-                                          const int32_t out_offset,
-                                          const int16_t activation_min,
-                                          const int16_t activation_max,
-                                          const uint16_t num_col_a,
-                                          const int32_t *const output_bias,
-                                          q7_t *out_0)
+q7_t* arm_nn_mat_mult_kernel_s8_s16_4col(const q7_t* input_a,
+    const q15_t* input_b,
+    const uint16_t output_ch,
+    const int32_t* out_shift,
+    const int32_t* out_mult,
+    const int32_t out_offset,
+    const int16_t activation_min,
+    const int16_t activation_max,
+    const uint16_t num_col_a,
+    const int32_t* const output_bias,
+    q7_t* out_0)
 {
 #if !defined(ARM_MATH_MVEI)
-    q7_t *out_1 = out_0 + output_ch;
-    q7_t *out_2 = out_1 + output_ch;
-    q7_t *out_3 = out_2 + output_ch;
-    const int32_t *bias = output_bias;
+    q7_t* out_1 = out_0 + output_ch;
+    q7_t* out_2 = out_1 + output_ch;
+    q7_t* out_3 = out_2 + output_ch;
+    const int32_t* bias = output_bias;
 
     uint16_t row_count = output_ch / 2;
-    const q7_t *ip_a0 = input_a;
+    const q7_t* ip_a0 = input_a;
 
     while (row_count)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
-        const q15_t *ip_b2 = ip_b1 + num_col_a;
-        const q15_t *ip_b3 = ip_b2 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_b2 = ip_b1 + num_col_a;
+        const q15_t* ip_b3 = ip_b2 + num_col_a;
 
-        const q7_t *ip_a1 = ip_a0 + num_col_a;
+        const q7_t* ip_a1 = ip_a0 + num_col_a;
 
         q31_t ch_0_out_0 = 0, ch_0_out_1 = 0, ch_0_out_2 = 0, ch_0_out_3 = 0;
         q31_t ch_1_out_0 = 0, ch_1_out_1 = 0, ch_1_out_2 = 0, ch_1_out_3 = 0;
@@ -658,20 +658,20 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16_4col(const q7_t *input_a,
         out_mult++; out_shift++;
 
         STORE_4(ch_0_out_0, ch_0_out_1, ch_0_out_2, ch_0_out_3)
-        STORE_4(ch_1_out_0, ch_1_out_1, ch_1_out_2, ch_1_out_3)
+            STORE_4(ch_1_out_0, ch_1_out_1, ch_1_out_2, ch_1_out_3)
 #undef STORE_4
 
-        ip_a0 += num_col_a;
+            ip_a0 += num_col_a;
         row_count--;
     }
 
     /* odd output_ch leftover: 1-row × 4-col */
     if (output_ch & 0x1)
     {
-        const q15_t *ip_b0 = input_b;
-        const q15_t *ip_b1 = ip_b0 + num_col_a;
-        const q15_t *ip_b2 = ip_b1 + num_col_a;
-        const q15_t *ip_b3 = ip_b2 + num_col_a;
+        const q15_t* ip_b0 = input_b;
+        const q15_t* ip_b1 = ip_b0 + num_col_a;
+        const q15_t* ip_b2 = ip_b1 + num_col_a;
+        const q15_t* ip_b3 = ip_b2 + num_col_a;
 
         q31_t ch_0_out_0 = 0, ch_0_out_1 = 0, ch_0_out_2 = 0, ch_0_out_3 = 0;
         if (bias) { ch_0_out_0 = ch_0_out_1 = ch_0_out_2 = ch_0_out_3 = *bias++; }
@@ -720,11 +720,11 @@ q7_t *arm_nn_mat_mult_kernel_s8_s16_4col(const q7_t *input_a,
         *out_ptr++ = (q7_t)acc;
 
         STORE_1x4(ch_0_out_0, out_0)
-        STORE_1x4(ch_0_out_1, out_1)
-        STORE_1x4(ch_0_out_2, out_2)
-        STORE_1x4(ch_0_out_3, out_3)
+            STORE_1x4(ch_0_out_1, out_1)
+            STORE_1x4(ch_0_out_2, out_2)
+            STORE_1x4(ch_0_out_3, out_3)
 #undef STORE_1x4
-        out_mult++; out_shift++;
+            out_mult++; out_shift++;
     }
 
     out_0 += 3 * output_ch;

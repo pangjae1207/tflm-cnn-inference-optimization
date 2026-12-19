@@ -27,7 +27,7 @@
  * Target Processor:  Cortex-M
  *
  * -------------------------------------------------------------------- */
-
+#pragma GCC optimize("O3,unroll-loops")
 #include "third_party/cmsis_nn/Include/arm_nnsupportfunctions.h"
 
 /**

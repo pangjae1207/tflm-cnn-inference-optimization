@@ -207,10 +207,10 @@ namespace tflite {
         return kTfLiteOk;
     }
 
-// ---------------------------------------------------------------------------
-// Fast GlobalAvgPool path for INT8: 4-channel unrolled accumulation +
-// multiply-shift mean (avoids per-channel integer division)
-// ---------------------------------------------------------------------------
+//// 
+// Fast GlobalAvgPool path INT8
+// multiply-shift mean
+////
 static bool IsGlobalAvgPool(TfLiteContext* context, TfLiteNode* node,
                              int num_axis) {
     const TfLiteEvalTensor* input  = tflite::micro::GetEvalInput(context, node, 0);
@@ -225,6 +225,12 @@ static bool IsGlobalAvgPool(TfLiteContext* context, TfLiteNode* node,
     bool has_1 = (axis_data[0] == 1 || axis_data[1] == 1);
     bool has_2 = (axis_data[0] == 2 || axis_data[1] == 2);
     if (!has_1 || !has_2) return false;
+    
+    /*
+    if (output->dims->size != 4)    return false;
+    if (output->dims->data[1] != 1) return false;
+    if (output->dims->data[2] != 1) return false;
+    */
 
     int HW = input->dims->data[1] * input->dims->data[2];
     if (HW > 255) return false;
@@ -242,7 +248,7 @@ static TfLiteStatus EvalGlobalAvgPoolFast_INT8(TfLiteContext* context,
     int8_t*       output_data = tflite::micro::GetTensorData<int8_t>(output);
 
     const int N  = input->dims->data[0];
-    const int H  = input->dims->data[1];
+    const int H  = input->dims->data[1];    
     const int W  = input->dims->data[2];
     const int C  = input->dims->data[3];
     const int HW = H * W;
@@ -278,7 +284,7 @@ static TfLiteStatus EvalGlobalAvgPoolFast_INT8(TfLiteContext* context,
 
         for (int c = 0; c < C; c++) {
             int32_t sum_adj = temp_sum[c] - zp_sum;
-            // Multiply-shift replaces integer division: round(sum_adj / HW)
+            
             int32_t mean_adj = (int32_t)(((int64_t)sum_adj * inv_hw + (1 << 19)) >> 20);
             int32_t result = arm_nn_requantize(mean_adj, op_data->multiplier, op_data->shift);
             result += op_data->output_zp;
